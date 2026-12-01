@@ -79,7 +79,9 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Systems the company connects.</strong> If a company sets up the API or webhooks, file and signing status is sent to
-          the systems it names.
+          the systems it names. If a company connects its MIND account, its clients&rsquo; names, email addresses and companies,
+          the steps of each agreement, and the content of each signed agreement (not the signatures themselves) are written to
+          that account.
         </li>
       </ul>
 

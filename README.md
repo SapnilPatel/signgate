@@ -49,6 +49,7 @@ The screenshots show the fictional demo company described under [Demo data](#dem
 | Sealed record | Values stamped on the PDF, a certificate page with each signer's consent, time, IP and device plus the full timeline, and a SHA-256. Anyone can check a PDF on the public verify page; the file is hashed in the browser and never uploaded. |
 | Companies and teams | Multi-tenant from the first table. Owner, admin and member roles, invitations, branding, signing defaults, time zone. |
 | Integration | REST API with keys, idempotency and rate limits; signed webhooks with retries; a public intake link per agreement; API reference at `/docs/api`. |
+| MIND | A company can connect its MIND account (Settings, Integrations). Each client becomes a MIND contact, every step of an agreement is logged on it, a countersignature owed becomes a task, and the signed agreement is saved as a document. What MIND knows about a client shows on the file, and its calendar can hold countersign reminders. See [MIND integration](#mind-integration). |
 | Email | Sent in the company's name. Every attempt is logged; a failed delivery is shown to the sender, and the signing link is always available to share by hand. |
 
 ## Run it locally
@@ -107,6 +108,42 @@ Vercel plus any Postgres (Neon is used for the live instance).
 | `SMTP_USER` + `SMTP_PASS` | email through SMTP (Gmail by default). |
 | `ANTHROPIC_API_KEY` | Optional AI pass for field detection. |
 | `APP_URL` | Optional public base URL for emailed links. |
+| `MIND_BASE_URL` | Optional. Where the MIND API lives; defaults to `https://m-i-n-d.ai`. Companies supply their own MIND key in the app. |
+
+## MIND integration
+
+[MIND](https://m-i-n-d.ai) is a knowledge graph that AI tools read and write. Signgate does not replace
+anything in MIND, including its own signing tool; it is the automation that keeps a company's MIND
+account current with its client agreements, and reads context back.
+
+An owner or admin pastes a MIND API key under **Settings → Integrations**. The key is tried against
+MIND before it is saved, stored encrypted (AES-256-GCM, key derived from `APP_SECRET`), and never
+shown again.
+
+| When this happens in Signgate | This is written to MIND |
+|---|---|
+| A file is opened | A CRM contact for the client. An existing contact with the same email is reused. |
+| An agreement is sent | Stage `proposal`, an activity, and the expiry date on the calendar. |
+| The client opens or signs it | An activity each. If the company still has to countersign, a task due in two days. |
+| Everyone has signed | Stage `closed`, type `customer`, an activity, and the agreement as a document in `Signgate/Agreements`: parties, filled values, who signed and when, the sealed PDF's SHA-256, the verify link and the agreement's wording (first 30,000 characters). The expiry date comes off the calendar. |
+| It is declined, voided or expires | An activity with the reason. A decline sets stage `lost`, unless the client already has a signed agreement. |
+
+Read back from MIND:
+
+- **Client brief.** A file page shows what MIND knows about the client, fetched after the page renders and cached for ten minutes.
+- **Prefill.** On a new file, an email that matches a MIND contact fills in the name and company.
+- **Calendar.** A countersign reminder waits for the next free morning when the calendar shows an all-day event or a block of three hours or more. It is held at most twice, then sent.
+
+How it is built:
+
+- Events are queued in the same transaction as the change they describe (`mind_sync`), inside a savepoint, and sent afterwards. MIND being slow or down delays a sync and never a signature.
+- A file's events reach MIND in order. A failed call is retried after 1 min, 4 min, 16 min, about 1 h and about 4 h, resuming from the step that failed so nothing is written twice.
+- MIND's hourly request limit is waited out without using up retries. One file's life is about twelve calls.
+- Each sync, and each failure that gave up, appears on the file's timeline and under Settings → Integrations, where failed items can be sent again.
+
+MIND request and response shapes were taken from MIND's published client (`@astramindapp/mcp-server`).
+The automated tests run against a stand-in for the MIND API (`tests/unit/mind.test.ts`,
+`tests/e2e/mind.phone.spec.ts`).
 
 ## Structure
 

@@ -91,6 +91,7 @@ confirm a copy is unaltered, computing the hash in the browser so the document i
 | Branding (colour, logo, reply-to) and emails in the company's name | A client trusts a request from the firm they hired, not from a tool they have never heard of. |
 | CSV import | A company adopting this already has open files. |
 | REST API, webhooks, API docs | Companies in this industry run case or loan systems. "Every file" becomes truly automatic when that system creates the file here. |
+| MIND integration (added after the second interview) | Astra's own product is MIND. A company connects its MIND account and every client, every step of an agreement and each signed agreement is written to it, so an AI assistant can answer "who has not signed?" and "what did we agree with this client?". Context comes back too: what MIND knows about a client, and its calendar. Signing never waits on MIND. |
 | Public intake link | For firms whose clients start the relationship themselves from a website. |
 | Email confirmation before anything opens | A new account sees only a "confirm your email" page until the emailed link is used, so nobody can use the product, or email strangers through it, from an address they do not own. (Changed after the first demo: sign-up used to let you in and only hold outgoing email.) |
 | Rate limits, tenant isolation, same-origin checks, hashed link secrets | A product that holds signed agreements for many companies has to be safe by default. |
