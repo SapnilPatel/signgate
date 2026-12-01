@@ -9,7 +9,8 @@ export async function resendVerificationAction(): Promise<ActionState> {
   // even though the action itself ran, so it is reported through the error state.
   const outcome: { failure: string | null } = { failure: null };
   const state = await runAction<undefined>(async () => {
-    const { actor, viewer } = await assertActor();
+    // The one action open to someone who has not confirmed their address yet.
+    const { actor, viewer } = await assertActor({ allowUnconfirmed: true });
     const result = await resendVerification(actor);
     if (result.status === "sent") {
       return {
@@ -19,7 +20,7 @@ export async function resendVerificationAction(): Promise<ActionState> {
     if (result.status === "already_verified") {
       return {
         message:
-          "Your email address is already confirmed. Reload the page to see the change.",
+          "Your email address is already confirmed. Choose Continue to carry on.",
       };
     }
     outcome.failure =

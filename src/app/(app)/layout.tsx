@@ -4,7 +4,6 @@ import { PRODUCT_NAME } from "@/lib/env";
 import { tickAfterResponse } from "@/lib/api/tick";
 import { logOutAction } from "../(auth)/actions";
 import { NavLink, SetupPrompt } from "./nav-link";
-import { ResendVerificationButton } from "./welcome/resend-button";
 import { getSetup } from "./welcome/setup";
 
 // The scheduled work started below runs after the response and takes up to about 40 seconds.
@@ -53,20 +52,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <div role="region" aria-label="Email confirmation" className="border-b border-rule bg-note-soft">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 text-sm sm:px-6">
             <p className="min-w-0 flex-1 basis-64 text-ink">
-              {setup.email.viewerIsOwner && !setup.email.viewerVerified ? (
-                <>
-                  <span className="font-semibold">Confirm your email address so agreements can be emailed for you.</span> Open the
-                  link we sent to <span className="break-all">{user.email}</span>. Until then you get each signing link to send
-                  yourself.
-                </>
-              ) : (
-                <>
-                  <span className="font-semibold">Agreements are not being emailed yet.</span> Your company&rsquo;s owner has to open
-                  the confirmation link we emailed them. Until then you get each signing link to send yourself.
-                </>
-              )}
+              {/* Only reachable by an invited teammate: an owner who has not confirmed cannot get this far. */}
+              <span className="font-semibold">Agreements are not being emailed yet.</span> Your company&rsquo;s owner has to open
+              the confirmation link we emailed them. Until then you get each signing link to send yourself.
             </p>
-            {setup.email.viewerIsOwner && !setup.email.viewerVerified ? <ResendVerificationButton email={user.email} compact /> : null}
           </div>
         </div>
       ) : null}

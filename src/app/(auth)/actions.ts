@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { field, runAction, type ActionState } from "@/lib/action";
 import { endSession, startSession } from "@/lib/auth/session";
+import { env } from "@/lib/env";
 import { getRequestMeta } from "@/lib/request";
 import { acceptInvite, logIn, requestPasswordReset, resetPassword, signUp } from "@/lib/services/accounts";
 
@@ -42,7 +43,8 @@ export async function signUpAction(_prev: ActionState, form: FormData): Promise<
       await getRequestMeta(),
     );
     await startSession(user.id);
-    redirect("/welcome");
+    // Nothing in the product opens until the address is confirmed, so say so straight away.
+    redirect(env.emailConfigured ? "/confirm-email" : "/welcome");
   });
 }
 

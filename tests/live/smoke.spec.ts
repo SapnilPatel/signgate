@@ -48,7 +48,12 @@ test("a real agreement is emailed, signed on a phone, countersigned and sealed o
   await office.getByLabel("Work email").fill(ownerEmail);
   await office.getByLabel("Password").fill(PASSWORD);
   await office.getByRole("button", { name: "Create account" }).click();
-  await expect(office.getByRole("heading", { level: 1, name: /Welcome to Signgate/ })).toBeVisible({ timeout: 60_000 });
+  // A new account is held at the confirmation page: nothing else opens until the link is used.
+  await expect(office.getByRole("heading", { level: 1, name: /Confirm your email address/ })).toBeVisible({ timeout: 60_000 });
+  for (const closed of ["/files", "/agreements", "/settings", "/welcome"]) {
+    await office.goto(closed);
+    await expect(office, closed).toHaveURL(/\/confirm-email$/);
+  }
 
   // The verification email really arrives, and its link works.
   const verify = emailed(ownerEmail, "https?://[^\\s\"<>]+/verify-email/[\\w-]+");

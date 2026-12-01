@@ -92,7 +92,7 @@ confirm a copy is unaltered, computing the hash in the browser so the document i
 | CSV import | A company adopting this already has open files. |
 | REST API, webhooks, API docs | Companies in this industry run case or loan systems. "Every file" becomes truly automatic when that system creates the file here. |
 | Public intake link | For firms whose clients start the relationship themselves from a website. |
-| Email verification as a soft gate | Stops a new account using the platform to email strangers, without ever blocking signing: the link can always be shared by hand. |
+| Email confirmation before anything opens | A new account sees only a "confirm your email" page until the emailed link is used, so nobody can use the product, or email strangers through it, from an address they do not own. (Changed after the first demo: sign-up used to let you in and only hold outgoing email.) |
 | Rate limits, tenant isolation, same-origin checks, hashed link secrets | A product that holds signed agreements for many companies has to be safe by default. |
 
 ## Features I deliberately left out, and why
@@ -110,7 +110,7 @@ confirm a copy is unaltered, computing the hash in the browser so the document i
 | Single sign-on and two-factor sign-in | Worth adding for larger firms. Not what stands between a small firm and a signed agreement. |
 | Each company sending from its own email domain | Emails carry the company's name and reply-to, but come from the deployment's address. Per-company domains need DNS work by every customer; I would add it as an option, not a requirement. |
 | Fonts for Chinese, Japanese, Korean, Arabic and Hebrew in stamped text | The embedded font covers Latin, Greek, Cyrillic and Vietnamese. Other scripts in a typed name are flagged on the certificate rather than silently dropped; drawn signatures are unaffected. Full coverage needs about 16 MB of fonts per function. |
-| Hiding whether an email is already registered at sign-up | Doing it properly means sign-up cannot sign you in until you click an emailed link. I chose a smoother first minute and limited sign-up attempts instead. |
+| Hiding whether an email is already registered at sign-up | Sign-up still says so when an address already has an account, because that is the clearer message for an honest user. Sign-up attempts are rate-limited instead. |
 
 ## Decisions where the brief was unclear
 

@@ -37,7 +37,7 @@ export async function requireActor(): Promise<{ viewer: Viewer; actor: Actor }> 
 }
 
 /** For server actions and route handlers: throws AuthError when signed out. */
-export async function assertActor(): Promise<{ viewer: Viewer; actor: Actor }> {
-  const viewer = await assertViewer();
+export async function assertActor(options: { allowUnconfirmed?: boolean } = {}): Promise<{ viewer: Viewer; actor: Actor }> {
+  const viewer = await assertViewer(options);
   return { viewer, actor: actorOf(viewer) };
 }

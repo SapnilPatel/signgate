@@ -634,7 +634,7 @@ export async function signUp(
 export const EMAIL_UNVERIFIED_REASON =
   "Your company's owner has not confirmed their email address yet, so nothing was emailed. Copy the link and send it yourself, or ask the owner to use the confirmation link we emailed them.";
 
-const VERIFY_GONE = "This confirmation link has expired or was already used. Sign in and ask for a new one from the banner at the top of the page.";
+const VERIFY_GONE = "This confirmation link has expired or was already used. Sign in and ask for a new one.";
 
 async function insertVerifyToken(tx: DbOrTx, user: Pick<User, "id" | "orgId" | "email">, token: string): Promise<void> {
   // Only the newest link works, like password resets.

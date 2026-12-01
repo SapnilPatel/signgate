@@ -29,7 +29,7 @@ export default async function VerifyEmailPage({ params }: { params: Promise<{ to
         <h1 className="font-serif text-2xl font-semibold">Your email address is confirmed</h1>
         <div className="mt-6 space-y-4">
           <Notice tone="success" title={outcome.already ? "This address was already confirmed" : `Thank you. ${outcome.email} is confirmed.`}>
-            Agreements, reminders and signed copies can now be emailed to your clients for you.
+            Your account is open. Add your agreement and it can be emailed to your clients for you.
           </Notice>
           {viewer ? (
             <ButtonLink href="/welcome" className="w-full">
@@ -70,7 +70,7 @@ export default async function VerifyEmailPage({ params }: { params: Promise<{ to
         ) : (
           <>
             <Notice tone="error" title="The link has expired or was already used">
-              Sign in and use &ldquo;Resend the email&rdquo; at the top of the page to get a new one.
+              Sign in and you will be offered a new one.
             </Notice>
             <ButtonLink href="/login" className="w-full">
               Sign in

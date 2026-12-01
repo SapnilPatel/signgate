@@ -7,6 +7,7 @@ import { getDb } from "@/lib/db";
 import { sessions, users, orgs, type User, type Org } from "@/lib/db/schema";
 import { newSecret, sha256Hex } from "@/lib/ids";
 import { env } from "@/lib/env";
+import { needsEmailConfirmation } from "./confirmation";
 
 const COOKIE = "sg_session";
 const SESSION_DAYS = 30;
@@ -66,10 +67,19 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   return row;
 });
 
-/** For pages: returns the viewer or redirects to sign-in. */
+/**
+ * True for someone who signed up and has not opened the confirmation link yet. Until they
+ * do, the product is closed to them: pages send them to /confirm-email and actions refuse.
+ */
+export function mustConfirmEmail(viewer: Viewer): boolean {
+  return needsEmailConfirmation(viewer.user, env.emailConfigured);
+}
+
+/** For pages: returns the viewer, or redirects to sign-in or to the confirm-your-email page. */
 export async function requireViewer(): Promise<Viewer> {
   const viewer = await getViewer();
   if (!viewer) redirect("/login");
+  if (mustConfirmEmail(viewer)) redirect("/confirm-email");
   return viewer;
 }
 
@@ -82,10 +92,16 @@ export class AuthError extends Error {
   }
 }
 
-/** For server actions and route handlers: returns the viewer or throws AuthError. */
-export async function assertViewer(): Promise<Viewer> {
+/**
+ * For server actions and route handlers: returns the viewer or throws AuthError.
+ * `allowUnconfirmed` is only for the one thing an unconfirmed person may do: ask for a new link.
+ */
+export async function assertViewer(options: { allowUnconfirmed?: boolean } = {}): Promise<Viewer> {
   const viewer = await getViewer();
   if (!viewer) throw new AuthError("You are signed out. Sign in and try again.");
+  if (!options.allowUnconfirmed && mustConfirmEmail(viewer)) {
+    throw new AuthError(`Confirm your email address first. Open the link we emailed to ${viewer.user.email}, then try again.`, 403);
+  }
   return viewer;
 }
 
