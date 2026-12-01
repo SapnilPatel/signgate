@@ -531,7 +531,8 @@ async function syncEvent(run: SyncRun): Promise<void> {
             .where(and(eq(envelopes.id, row.envelopeId as string), eq(envelopes.orgId, row.orgId)))
             .limit(1);
           // Only while it is still out: there is nothing to watch for once it is signed or cancelled.
-          if (!envelope?.expiresAt || envelope.expiresAt.getTime() <= run.now.getTime() || !["sent", "viewed", "client_signed"].includes(envelope.status)) return null;
+          // "draft" counts: that is an agreement whose link works but whose email did not go out.
+          if (!envelope?.expiresAt || envelope.expiresAt.getTime() <= run.now.getTime() || !["draft", "sent", "viewed", "client_signed"].includes(envelope.status)) return null;
           return client.createCalendarEvent({
             title: `Agreement expires: ${clientName} (${file.reference})`,
             description: activityText(file, agreementName, "If it is still unsigned on this day, the signing link stops working."),
@@ -606,8 +607,15 @@ async function syncEvent(run: SyncRun): Promise<void> {
 // Delivery
 // ---------------------------------------------------------------------------
 
-async function settle(db: Db, row: MindSyncRow, outcome: { ok: true } | { ok: false; error: string; retry: boolean }, now: Date): Promise<"delivered" | "failed" | "pending"> {
-  const giveUp = !outcome.ok && (!outcome.retry || row.attempts >= MIND_MAX_ATTEMPTS);
+type Outcome = { ok: true } | { ok: false; error: string; retry: boolean; quota?: boolean };
+
+/** How long to leave MIND alone after it says the hourly request limit is used up. */
+const QUOTA_WAIT_MS = 15 * 60_000;
+
+async function settle(db: Db, row: MindSyncRow, outcome: Outcome, now: Date): Promise<"delivered" | "failed" | "pending"> {
+  // Running out of MIND's hourly quota says nothing about this row, so it does not use up one of its attempts.
+  const quota = !outcome.ok && outcome.quota === true;
+  const giveUp = !outcome.ok && !quota && (!outcome.retry || row.attempts >= MIND_MAX_ATTEMPTS);
   const status = outcome.ok ? "delivered" : giveUp ? "failed" : "pending";
   const claimed = and(eq(mindSync.id, row.id), eq(mindSync.status, "pending"), eq(mindSync.attempts, row.attempts));
   const error = outcome.ok ? null : cleanText(outcome.error, 500) || "The sync failed.";
@@ -617,7 +625,9 @@ async function settle(db: Db, row: MindSyncRow, outcome: { ok: true } | { ok: fa
       .set(
         outcome.ok
           ? { status, lastError: null, nextAttemptAt: null, deliveredAt: now }
-          : { status, lastError: error, nextAttemptAt: giveUp ? null : new Date(now.getTime() + mindRetryDelayMs(row.attempts)) },
+          : quota
+            ? { status, lastError: error, attempts: Math.max(0, row.attempts - 1), nextAttemptAt: new Date(now.getTime() + QUOTA_WAIT_MS) }
+            : { status, lastError: error, nextAttemptAt: giveUp ? null : new Date(now.getTime() + mindRetryDelayMs(row.attempts)) },
       )
       .where(claimed)
       .returning({ id: mindSync.id });
@@ -684,24 +694,25 @@ export async function deliverPendingMindSync(opts: { orgId?: string; limit?: num
 
     const clients = new Map<string, Awaited<ReturnType<typeof clientFor>>>();
     /** Companies whose key or quota failed in this pass: their other rows would fail the same way. */
-    const blocked = new Map<string, string>();
+    const blocked = new Map<string, { error: string; quota: boolean }>();
     for (const row of claimed) {
-      let outcome: { ok: true } | { ok: false; error: string; retry: boolean };
+      let outcome: Outcome;
       try {
         if (!clients.has(row.orgId)) clients.set(row.orgId, await clientFor(db, row.orgId, opts));
         const access = clients.get(row.orgId);
         const stopped = blocked.get(row.orgId);
         if (row.attempts > MIND_MAX_ATTEMPTS) outcome = { ok: false, error: `Gave up after ${MIND_MAX_ATTEMPTS} attempts.`, retry: false };
         else if (!access) outcome = { ok: false, error: "MIND is not connected, or the saved key can no longer be read.", retry: false };
-        else if (stopped) outcome = { ok: false, error: stopped, retry: true };
+        else if (stopped) outcome = { ok: false, error: stopped.error, retry: true, quota: stopped.quota };
         else {
           await syncEvent({ db, client: access.client, connection: access.connection, row, progress: { ...(row.progress ?? {}) }, now: clock() });
           outcome = { ok: true };
         }
       } catch (err) {
         if (err instanceof MindError) {
-          outcome = { ok: false, error: err.message, retry: err.retryable };
-          if (err.kind === "auth" || err.kind === "rate_limited") blocked.set(row.orgId, err.message);
+          const quota = err.kind === "rate_limited";
+          outcome = { ok: false, error: err.message, retry: err.retryable, quota };
+          if (err.kind === "auth" || quota) blocked.set(row.orgId, { error: err.message, quota });
         } else {
           console.error("[mind] sync failed unexpectedly", err instanceof Error ? err.message : err);
           outcome = { ok: false, error: "Something unexpected went wrong while preparing this for MIND.", retry: true };

@@ -10,7 +10,7 @@ import { MindError, mindClient, type MindCalendarEvent, type MindFetch } from "@
 import { open, seal } from "@/lib/mind/secret-box";
 import { putBlob } from "@/lib/services/blobs";
 import { ServiceError, type Actor } from "@/lib/services/context";
-import { clearTestOutbox, getTestOutbox } from "@/lib/services/email";
+import { clearTestOutbox, getTestOutbox, setTestEmailUnconfigured } from "@/lib/services/email";
 import { countersign, voidEnvelope } from "@/lib/services/envelopes";
 import { describeEvent } from "@/lib/services/events";
 import { createFile } from "@/lib/services/files";
@@ -312,7 +312,7 @@ describe("the MIND client", () => {
   it("sorts failures by whether trying again could help, and never repeats the key", async () => {
     const answer = (res: Response) => mindClient(KEY, { fetch: async () => res }).testConnection().then(() => null, (e: unknown) => e as MindError);
     const cases: [Response, MindError["kind"], boolean][] = [
-      [json(401, { detail: `bad key ${KEY}` }), "auth", true],
+      [json(401, { detail: `Invalid or revoked API key ${KEY}.` }), "auth", true],
       [json(403, { detail: "plan" }), "auth", true],
       [json(404, {}), "not_found", false],
       [json(429, {}), "rate_limited", true],
@@ -761,6 +761,44 @@ describe("when MIND fails", () => {
     fake.intercept = () => undefined;
     await deliverPendingMindSync({ orgId: fine.org.id, fetch: fake.fetch });
     expect((await syncRows(fine.org.id)).every((r) => r.status === "delivered")).toBe(true);
+  });
+
+  it("waits out MIND's hourly limit without using up a row's attempts", async () => {
+    const fake = new FakeMind();
+    const world = await connected(fake);
+    await openFile(world);
+    await openFile(world);
+    fake.intercept = () => json(429, { detail: "Rate limit exceeded" });
+    const t0 = new Date();
+    for (let round = 0; round < 8; round++) await deliver(fake, new Date(t0.getTime() + round * 16 * 60_000));
+    const rows = await syncRows(world.org.id);
+    // Eight rounds against a closed door: nothing gave up, no attempt was spent, and MIND was asked once per round.
+    expect(rows.every((r) => r.status === "pending" && r.attempts === 0)).toBe(true);
+    // The first event of each file was tried and says why it is waiting; later ones wait their turn behind it.
+    expect(rows.filter((r) => r.event === "file.created").every((r) => /hourly request limit/.test(r.lastError ?? ""))).toBe(true);
+    expect(fake.calls).toHaveLength(8);
+    fake.intercept = () => undefined;
+    await deliver(fake, new Date(t0.getTime() + 9 * 16 * 60_000));
+    await deliver(fake, new Date(t0.getTime() + 9 * 16 * 60_000));
+    expect((await syncRows(world.org.id)).every((r) => r.status === "delivered")).toBe(true);
+    expect(fake.contacts).toHaveLength(2);
+  });
+
+  it("puts the expiry date on the calendar for an agreement whose email did not go out", async () => {
+    const fake = new FakeMind();
+    const world = await connected(fake);
+    setTestEmailUnconfigured(true);
+    try {
+      const { envelopeId } = await openFile(world);
+      const db = await getDb();
+      const [envelope] = await db.select().from(envelopes).where(eq(envelopes.id, envelopeId));
+      // Link only: the envelope stays a draft, but its link works and it still expires.
+      expect(envelope.status).toBe("draft");
+      await deliver(fake);
+      expect(fake.calendar).toHaveLength(1);
+    } finally {
+      setTestEmailUnconfigured(false);
+    }
   });
 
   it("links a fresh contact when MIND no longer has the one on file", async () => {

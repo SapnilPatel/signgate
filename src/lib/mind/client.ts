@@ -109,6 +109,18 @@ function toEvent(raw: unknown): MindCalendarEvent | null {
   return { id, title: text(r.title, 300) ?? "", start, end: parseDate(r.end_time), allDay: r.all_day === true };
 }
 
+/** MIND answers errors as {"detail": "..."}; anything else is shown as it came. */
+function reasonIn(raw: string): string {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const detail = record(parsed).detail ?? record(parsed).message ?? record(parsed).error;
+    if (typeof detail === "string") return detail;
+  } catch {
+    // Not JSON.
+  }
+  return raw;
+}
+
 /** A gateway in front of MIND answers some plain JSON bodies with an HTML block page; the same body gzipped is let through. */
 function looksLikeEdgeBlock(res: Response): boolean {
   return [403, 429, 503].includes(res.status) && /text\/html/i.test(res.headers.get("content-type") ?? "");
@@ -152,7 +164,7 @@ export function mindClient(apiKey: string, deps: { fetch?: MindFetch; baseUrl?: 
     }
     const raw = await res.text().catch(() => "");
     if (!res.ok) {
-      const detail = /text\/html/i.test(res.headers.get("content-type") ?? "") ? "" : scrub(raw);
+      const detail = /text\/html/i.test(res.headers.get("content-type") ?? "") ? "" : scrub(reasonIn(raw));
       const said = detail ? ` MIND said: ${detail}` : "";
       if (res.status === 401 || res.status === 403) throw new MindError("auth", res.status, `MIND refused the API key (${res.status}). Check that the key is current and that the account's plan includes the Developer API.${said}`);
       if (res.status === 404) throw new MindError("not_found", 404, `MIND could not find what was asked for (404).${said}`);
