@@ -2,6 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3220;
 const BASE_URL = `http://localhost:${PORT}`;
+/** Where the MIND journey's stand-in for the MIND API listens; the app under test is pointed at it. */
+export const FAKE_MIND_PORT = 3299;
 
 /**
  * End-to-end journeys run against a real dev server with the in-memory database.
@@ -33,7 +35,7 @@ export default defineConfig({
     { name: "phone", testMatch: /\.phone\.spec\.ts$/, use: { ...devices["iPhone 13"], browserName: "chromium" } },
   ],
   webServer: {
-    command: `PGLITE_MEMORY=1 NEXT_DIST_DIR=.next-e2e npx next dev -p ${PORT}`,
+    command: `PGLITE_MEMORY=1 NEXT_DIST_DIR=.next-e2e MIND_BASE_URL=http://127.0.0.1:${FAKE_MIND_PORT} npx next dev -p ${PORT}`,
     url: `${BASE_URL}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

@@ -190,7 +190,7 @@ export function MindPanel({ status, log }: { status: MindStatusView; log: MindLo
               {log.map((row) => (
                 <li key={row.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5">
                   <span className="min-w-0 flex-1 basis-56 text-ink">
-                    <span className="font-semibold first-letter:uppercase">{row.what}</span>
+                    <span className="font-semibold">{row.what}</span>
                     {row.file ? (
                       <>
                         {" · "}
