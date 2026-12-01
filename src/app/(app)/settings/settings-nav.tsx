@@ -9,6 +9,7 @@ const SECTIONS = [
   { href: "/settings/signing", label: "Signing" },
   { href: "/settings/team", label: "Team" },
   { href: "/settings/developers", label: "Developers" },
+  { href: "/settings/integrations", label: "Integrations" },
   { href: "/settings/email", label: "Email status" },
 ] as const;
 

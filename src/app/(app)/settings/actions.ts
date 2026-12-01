@@ -19,6 +19,7 @@ import {
 import { ServiceError } from "@/lib/services/context";
 import { createApiKey, revokeApiKey } from "@/lib/services/api-keys";
 import { createWebhook, deleteWebhook, sendTestEvent, setWebhookActive } from "@/lib/services/webhooks";
+import { connectMind, disconnectMind, retryFailedMindSync, setMindCalendarAware, testMindConnection } from "@/lib/services/mind";
 
 /** The shell shows the company name and the set-up prompt, so every change re-renders from the layout down. */
 function refresh(): void {
@@ -286,4 +287,61 @@ export async function sendTestEventAction(id: string): Promise<ActionState> {
     outcome.failure = `The test event was not delivered. ${reason}`;
   });
   return outcome.failure ? { ok: false, error: outcome.failure } : state;
+}
+
+// ---------------------------------------------------------------------------
+// MIND
+// ---------------------------------------------------------------------------
+
+export async function connectMindAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const { actor } = await assertActor();
+    // The key is read from the form and handed straight to the service; it is never echoed back.
+    await connectMind(actor, { apiKey: String(form.get("apiKey") ?? "") }, await getRequestMeta());
+    refresh();
+    return { message: "MIND is connected. New files and agreement events are written to it from now on." };
+  });
+}
+
+export async function disconnectMindAction(): Promise<ActionState> {
+  return runAction(async () => {
+    const { actor } = await assertActor();
+    await disconnectMind(actor, await getRequestMeta());
+    refresh();
+    return { message: "MIND is disconnected. Nothing already in MIND was removed." };
+  });
+}
+
+export async function testMindAction(): Promise<ActionState> {
+  // A key MIND refuses is a failure to the person who asked, even though the action itself ran.
+  const outcome: { failure: string | null } = { failure: null };
+  const state = await runAction<undefined>(async () => {
+    const { actor } = await assertActor();
+    const result = await testMindConnection(actor);
+    refresh();
+    if (!result.ok) {
+      outcome.failure = result.error ?? "MIND did not accept the connection.";
+      return;
+    }
+    return { message: "The connection works: MIND accepted the key." };
+  });
+  return outcome.failure ? { ok: false, error: outcome.failure } : state;
+}
+
+export async function setMindCalendarAction(enabled: boolean): Promise<ActionState> {
+  return runAction(async () => {
+    const { actor } = await assertActor();
+    await setMindCalendarAware(actor, enabled === true);
+    refresh();
+    return { message: enabled ? "The MIND calendar is used from now on." : "The MIND calendar is no longer used." };
+  });
+}
+
+export async function retryMindSyncAction(): Promise<ActionState> {
+  return runAction(async () => {
+    const { actor } = await assertActor();
+    const again = await retryFailedMindSync(actor);
+    refresh();
+    return { message: again === 0 ? "Nothing had failed, so there was nothing to send again." : `${again} ${again === 1 ? "item is" : "items are"} being sent again.` };
+  });
 }
