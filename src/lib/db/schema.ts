@@ -2,6 +2,7 @@ import {
   pgTable,
   text,
   integer,
+  serial,
   boolean,
   timestamp,
   jsonb,
@@ -203,6 +204,11 @@ export const files = pgTable(
       .notNull()
       .default("no_agreement"),
     archivedAt: ts("archived_at"),
+    /** This client's contact in the company's MIND CRM, once the file has been synced there. */
+    mindContactId: text("mind_contact_id"),
+    /** What MIND returned about this client, kept briefly so the file page does not ask again on every view. */
+    mindBrief: jsonb("mind_brief").$type<{ text: string; sources: string[] }>(),
+    mindBriefAt: ts("mind_brief_at"),
     createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
@@ -406,6 +412,58 @@ export const webhookDeliveries = pgTable(
   (t) => [index("webhook_deliveries_pending_idx").on(t.status, t.nextAttemptAt)],
 );
 
+/**
+ * A company's connection to its MIND account (one per company). The API key is stored
+ * encrypted (AES-256-GCM, key derived from APP_SECRET) because, unlike a signing link,
+ * it has to be read back to call MIND; only its last four characters are kept readable.
+ */
+export const mindConnections = pgTable("mind_connections", {
+  orgId: text("org_id")
+    .primaryKey()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  apiKeyEnc: text("api_key_enc").notNull(),
+  keyHint: text("key_hint").notNull(),
+  /** Hold countersign reminders while the MIND calendar shows the account away. */
+  calendarAware: boolean("calendar_aware").notNull().default(true),
+  connectedBy: text("connected_by").references(() => users.id, { onDelete: "set null" }),
+  connectedAt: ts("connected_at").notNull().defaultNow(),
+  lastTestedAt: ts("last_tested_at"),
+  lastSyncAt: ts("last_sync_at"),
+  lastSyncStatus: text("last_sync_status").$type<"ok" | "failed">(),
+  lastError: text("last_error"),
+});
+
+/**
+ * Outbox of file and agreement events owed to MIND. Rows are written in the same
+ * transaction as the change they describe and sent afterwards, so MIND being slow or
+ * down never touches signing. One file's rows are sent in `seq` order.
+ */
+export const mindSync = pgTable(
+  "mind_sync",
+  {
+    id: text("id").primaryKey(),
+    /** Insertion order; a file's events must reach MIND in the order they happened. */
+    seq: serial("seq").notNull(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    fileId: text("file_id").references(() => files.id, { onDelete: "cascade" }),
+    envelopeId: text("envelope_id").references(() => envelopes.id, { onDelete: "cascade" }),
+    event: text("event").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    status: text("status").$type<"pending" | "delivered" | "failed">().notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    /** Which MIND calls for this event already succeeded, with the ids MIND returned,
+     *  so a retry resumes where it stopped and never writes the same thing twice. */
+    progress: jsonb("progress").$type<Record<string, string>>().notNull().default({}),
+    lastError: text("last_error"),
+    nextAttemptAt: ts("next_attempt_at"),
+    deliveredAt: ts("delivered_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("mind_sync_pending_idx").on(t.status, t.nextAttemptAt), index("mind_sync_file_idx").on(t.orgId, t.fileId, t.seq)],
+);
+
 /** Every email the product tried to send, so a failed delivery is visible, not silent. */
 export const emailLog = pgTable(
   "email_log",
@@ -440,3 +498,5 @@ export type Signer = typeof signers.$inferSelect;
 export type EventRow = typeof events.$inferSelect;
 export type ApiKey = typeof apiKeys.$inferSelect;
 export type Webhook = typeof webhooks.$inferSelect;
+export type MindConnection = typeof mindConnections.$inferSelect;
+export type MindSyncRow = typeof mindSync.$inferSelect;

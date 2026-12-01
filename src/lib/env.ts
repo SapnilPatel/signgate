@@ -57,6 +57,13 @@ export const env = {
   get emailConfigured(): boolean {
     return this.emailTransport !== null;
   },
+  /**
+   * Where the MIND API lives. Set by the deployment, never by a customer, so a
+   * company's MIND key can only ever be sent to this one host.
+   */
+  get mindBaseUrl(): string {
+    return (process.env.MIND_BASE_URL?.trim() || "https://m-i-n-d.ai").replace(/\/+$/, "");
+  },
   get anthropicApiKey(): string | undefined {
     return process.env.ANTHROPIC_API_KEY?.trim() || undefined;
   },

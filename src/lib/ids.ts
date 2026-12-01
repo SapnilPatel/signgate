@@ -26,6 +26,7 @@ export type IdPrefix =
   | "key"
   | "whk"
   | "whd"
+  | "mnd"
   | "eml"
   | "fld"
   | "upl";
