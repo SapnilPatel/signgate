@@ -5,6 +5,7 @@ import { startTransition, useActionState, useId, useState } from "react";
 import { Button, ButtonLink, FormField, Notice, Select, Sheet } from "@/components/ui";
 import type { CreateFileOutcome } from "../action-types";
 import { createFileAction } from "../actions";
+import { mindContactAction } from "../mind-actions";
 import { CopyLink, LabelledInput, LabelledTextarea } from "../controls";
 import type { SendingOutlook } from "../outlook";
 
@@ -101,10 +102,33 @@ function Outcome({ outcome, onAnother }: { outcome: CreateFileOutcome; onAnother
   );
 }
 
-export function NewFileForm({ outlook, manager }: { outlook: SendingOutlook; manager: boolean }) {
+export function NewFileForm({ outlook, manager, mind = false }: { outlook: SendingOutlook; manager: boolean; mind?: boolean }) {
   const [state, formAction, pending] = useActionState(createFileAction, null);
   const [skip, setSkip] = useState(!outlook.autoSend);
   const [email, setEmail] = useState("");
+  // What a matching MIND contact filled in, said out loud so nothing changes silently.
+  const [fromMind, setFromMind] = useState("");
+
+  /** When the email belongs to a MIND contact, fill in the name and company that are still empty. */
+  async function fillFromMind(input: HTMLInputElement) {
+    const form = input.form;
+    const address = input.value.trim();
+    if (!mind || !form || !address.includes("@")) return;
+    const contact = await mindContactAction(address);
+    // The person may have gone on typing, or changed the address, while MIND answered.
+    if (!contact || input.value.trim() !== address) return;
+    const filled: string[] = [];
+    const put = (name: string, value: string | null, label: string) => {
+      const field = form.elements.namedItem(name);
+      if (value && field instanceof HTMLInputElement && field.value.trim() === "") {
+        field.value = value.slice(0, 200);
+        filled.push(label);
+      }
+    };
+    put("clientName", contact.name, "name");
+    put("clientCompany", contact.company, "company");
+    if (filled.length) setFromMind(`Filled in the ${filled.join(" and ")} from your MIND contact for ${address}. Check ${filled.length === 1 ? "it" : "them"} before saving.`);
+  }
   // The result on screen belongs to one submission; "Create another file" moves past it.
   const [dismissed, setDismissed] = useState<unknown>(null);
   const [formKey, setFormKey] = useState(0);
@@ -120,6 +144,7 @@ export function NewFileForm({ outlook, manager }: { outlook: SendingOutlook; man
         onAnother={() => {
           setDismissed(state);
           setEmail("");
+          setFromMind("");
           setSkip(!outlook.autoSend);
           setAgreementId(outlook.choices[0]?.id ?? "");
           setFormKey((k) => k + 1);
@@ -162,7 +187,11 @@ export function NewFileForm({ outlook, manager }: { outlook: SendingOutlook; man
             autoComplete="off"
             maxLength={254}
             onChange={(event) => setEmail(event.target.value)}
+            onBlur={(event) => void fillFromMind(event.currentTarget)}
           />
+          <p role="status" aria-live="polite" className={fromMind ? "text-[13px] text-ink-soft" : "sr-only"}>
+            {fromMind}
+          </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <LabelledInput label="Company" name="clientCompany" optional error={errors.clientCompany} autoComplete="off" maxLength={200} />
             <LabelledInput label="Title" name="clientTitle" optional error={errors.clientTitle} autoComplete="off" maxLength={120} />

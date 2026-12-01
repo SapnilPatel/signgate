@@ -9,6 +9,8 @@ import { ServiceError, type Actor } from "@/lib/services/context";
 import type { DescribedEvent, SignerView } from "@/lib/services/envelopes";
 import { getFile, type FileEnvelope } from "@/lib/services/files";
 import { orgTimeZone } from "@/lib/services/signing";
+import { isMindConnected } from "@/lib/services/mind";
+import { MindBriefCard } from "./mind-brief";
 import { ButtonLink, Notice, PageHeader, SectionTitle, Sheet, cx, formatDate } from "@/components/ui";
 import { onComingDay, onPastDay, pastDay, shortDate } from "../format";
 import { getSendingOutlook } from "../outlook";
@@ -190,6 +192,7 @@ export default async function FilePage({ params, searchParams }: { params: Promi
   if (!detail) notFound();
   const { file, envelopes, events } = detail;
   const outlook = await getSendingOutlook(actor, viewer.org);
+  const mindConnected = await isMindConnected(viewer.org.id);
   const settings = resolveSettings(viewer.org);
   const timeZone = orgTimeZone(viewer.org) ?? "UTC";
   const now = new Date();
@@ -459,6 +462,7 @@ export default async function FilePage({ params, searchParams }: { params: Promi
               ))}
             </dl>
           </section>
+          {mindConnected ? <MindBriefCard fileId={file.id} clientName={file.clientName} /> : null}
 
           {earlier.length > 0 ? (
             <section aria-labelledby="earlier-title" className="rounded-lg border border-rule bg-paper p-4">
