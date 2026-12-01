@@ -1,7 +1,7 @@
 # Signgate: submission
 
 - **Use it:** https://signgate-theta.vercel.app
-- **Code:** https://github.com/SapnilPatel/signgate (private; `theastraway` is invited as a collaborator)
+- **Code:** https://github.com/SapnilPatel/signgate (public)
 - **API reference:** https://signgate-theta.vercel.app/docs/api
 - **See it in use without setting anything up:** sign in at https://signgate-theta.vercel.app/login as
   `demo@signgate.example` with password `northfield-demo-2026`. This is a fictional firm, "Northfield Legal (demo)",
