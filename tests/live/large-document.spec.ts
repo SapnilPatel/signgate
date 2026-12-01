@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 import { PDFDocument, StandardFonts } from "pdf-lib";
@@ -28,7 +29,8 @@ function noisePng(size: number): Buffer {
 }
 
 test("an agreement larger than the host's body limit uploads and is served back whole", async ({ office }) => {
-  test.skip(!process.env.LIVE_URL || !process.env.SMTP_USER, "LIVE_URL and SMTP_USER are required");
+  const helper = process.env.MAILBOX_SCRIPT ?? "";
+  test.skip(!process.env.LIVE_URL || !process.env.SMTP_USER || !helper, "LIVE_URL, SMTP_USER and MAILBOX_SCRIPT are required");
   const id = Date.now().toString(36);
   const [local, domain] = (process.env.SMTP_USER ?? "").split("@");
 
@@ -45,10 +47,15 @@ test("an agreement larger than the host's body limit uploads and is served back 
   await go(office, "/signup");
   await office.getByLabel("Company name").fill(`Large Check ${id}`);
   await office.getByLabel("Your name").fill("Olivia Owner");
-  await office.getByLabel("Work email").fill(`${local}+large${id}@${domain}`);
+  const ownerEmail = `${local}+large${id}@${domain}`;
+  await office.getByLabel("Work email").fill(ownerEmail);
   await office.getByLabel("Password").fill(PASSWORD);
   await office.getByRole("button", { name: "Create account" }).click();
-  await expect(office.getByRole("heading", { level: 1, name: /Welcome to Signgate/ })).toBeVisible({ timeout: 60_000 });
+  // A new account opens only after the emailed confirmation link is used.
+  await expect(office.getByRole("heading", { level: 1, name: /Confirm your email address/ })).toBeVisible({ timeout: 60_000 });
+  const link = execFileSync("python3", ["-I", helper, ownerEmail, "https?://[^\\s\"<>]+/verify-email/[\\w-]+", "120"], { encoding: "utf8", env: process.env }).trim().split("\n")[0];
+  await office.goto(new URL(link).pathname);
+  await expect(office.getByRole("heading", { level: 1 })).toContainText(/confirmed/i);
 
   const templateId = await addAgreementFile(office, { name: "large-client-agreement.pdf", mimeType: "application/pdf", buffer: pdf });
   await activate(office);
