@@ -14,6 +14,7 @@ import { systemActor } from "./context";
 import { resolveSettings } from "./accounts";
 import { recordEvent } from "./events";
 import { deliverPendingWebhooks, enqueueWebhookEvent, pruneWebhookDeliveries } from "./webhooks";
+import { countersignReminderHold, deliverPendingMindSync, pruneMindSync } from "./mind";
 import { expiredEmail } from "./email-templates";
 import { purgeStaleUploads } from "./uploads";
 import { rateLimit } from "./rate-limit";
@@ -46,12 +47,14 @@ export interface JobsSummary {
   expired: number;
   reminders: { sent: number; failed: number; stopped: number };
   /** Agreements the client has signed that are waiting on the company's own countersigner. */
-  countersign: { reminded: number; failed: number; escalated: number };
+  countersign: { reminded: number; failed: number; escalated: number; held: number };
   /** Emails that were owed but never attempted because the request that owed them died, now sent. */
   recovered: { requests: number; completed: number; countersign: number };
   finalized: { completed: number; failed: number };
   webhooks: { delivered: number; failed: number };
-  purged: { uploadChunks: number; sessions: number; authTokens: number; rateLimits: number; webhookDeliveries: number };
+  /** File and agreement events written to the MIND accounts of companies that connected one. */
+  mind: { delivered: number; failed: number };
+  purged: { uploadChunks: number; sessions: number; authTokens: number; rateLimits: number; webhookDeliveries: number; mindSync: number };
   /** True when the run stopped early to stay inside the function's time limit. */
   outOfTime: boolean;
   /** One line per step that failed. Empty on a clean run. */
@@ -266,6 +269,27 @@ async function chaseCountersigners(db: Db, now: Date, summary: JobsSummary, outO
         continue;
       }
 
+      // A company that connected MIND can have reminders wait while its calendar shows the
+      // team away: the reminder moves to the next free morning and does not count as sent.
+      const hold = await countersignReminderHold(
+        { orgId: ctx.org.id, fileId: ctx.file.id, envelopeId: id, lastReminderAt: envelope.lastReminderAt, timeZone: orgTimeZone(ctx.org) },
+        now,
+      );
+      if (hold) {
+        const [moved] = await db.update(envelopes).set({ nextReminderAt: hold.until }).where(stillDue).returning({ id: envelopes.id });
+        if (!moved) continue;
+        // On the file's timeline only: what a calendar shows is the company's business, not the certificate's.
+        await recordEvent(db, {
+          orgId: ctx.org.id,
+          fileId: ctx.file.id,
+          type: "countersign.reminder_held",
+          actor: systemActor(ctx.org.id),
+          data: { envelopeId: id, name: signer.name, until: hold.until.toISOString(), reason: hold.reason },
+        });
+        summary.countersign.held++;
+        continue;
+      }
+
       // Claimed before sending, for the same reason as client reminders. The next
       // date is always set, so the step after the last reminder is the escalation above.
       const number = envelope.reminderCount + 1;
@@ -404,11 +428,12 @@ export async function runScheduledJobs(now: Date = new Date()): Promise<JobsSumm
     finishedAt: "",
     expired: 0,
     reminders: { sent: 0, failed: 0, stopped: 0 },
-    countersign: { reminded: 0, failed: 0, escalated: 0 },
+    countersign: { reminded: 0, failed: 0, escalated: 0, held: 0 },
     recovered: { requests: 0, completed: 0, countersign: 0 },
     finalized: { completed: 0, failed: 0 },
     webhooks: { delivered: 0, failed: 0 },
-    purged: { uploadChunks: 0, sessions: 0, authTokens: 0, rateLimits: 0, webhookDeliveries: 0 },
+    mind: { delivered: 0, failed: 0 },
+    purged: { uploadChunks: 0, sessions: 0, authTokens: 0, rateLimits: 0, webhookDeliveries: 0, mindSync: 0 },
     outOfTime: false,
     errors: [],
   };
@@ -442,6 +467,11 @@ export async function runScheduledJobs(now: Date = new Date()): Promise<JobsSumm
     summary.webhooks = await deliverPendingWebhooks({ limit: BATCH });
   });
 
+  await step(summary, "mind", async () => {
+    if (outOfTime()) return;
+    summary.mind = await deliverPendingMindSync({ limit: BATCH, budgetMs: 10_000 });
+  });
+
   await step(summary, "purge uploads", async () => {
     summary.purged.uploadChunks = await purgeStaleUploads();
   });
@@ -463,6 +493,9 @@ export async function runScheduledJobs(now: Date = new Date()): Promise<JobsSumm
   });
   await step(summary, "purge webhook deliveries", async () => {
     summary.purged.webhookDeliveries = await pruneWebhookDeliveries(30, at);
+  });
+  await step(summary, "purge mind sync", async () => {
+    summary.purged.mindSync = await pruneMindSync(30, at);
   });
 
   summary.outOfTime = outOfTime();

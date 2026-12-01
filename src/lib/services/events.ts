@@ -224,6 +224,18 @@ function settingName(key: string): string {
  * One plain sentence for the file timeline and the signing certificate.
  * Never throws: an event with an unknown type or odd data still reads sensibly.
  */
+/** What a synced event is called on the timeline. */
+const MIND_SYNC_LABEL: Record<string, string> = {
+  "file.created": "file opened",
+  "agreement.sent": "agreement sent",
+  "agreement.viewed": "agreement opened",
+  "agreement.signed": "agreement signed",
+  "agreement.completed": "agreement completed and saved as a document",
+  "agreement.declined": "agreement declined",
+  "agreement.voided": "agreement voided",
+  "agreement.expired": "agreement expired",
+};
+
 export function describeEvent(event: DescribableEvent): string {
   const data: Record<string, unknown> =
     event.data && typeof event.data === "object" && !Array.isArray(event.data) ? event.data : {};
@@ -309,6 +321,24 @@ export function describeEvent(event: DescribableEvent): string {
       const base = recipient ? `Countersignature requested from ${recipient}` : "Countersignature requested";
       return reminder ? `${base} (reminder ${reminder})` : base;
     }
+    case "countersign.reminder_held": {
+      const name = str(data, "name");
+      const until = str(data, "until");
+      const when = until && !Number.isNaN(new Date(until).getTime()) ? ` until ${new Date(until).toISOString().slice(0, 16).replace("T", " ")} UTC` : "";
+      return withReason(`Countersign reminder${name ? ` to ${name}` : ""} held${when}`, data);
+    }
+    case "mind.synced": {
+      const what = MIND_SYNC_LABEL[str(data, "event") ?? ""];
+      return what ? `Synced to MIND: ${what}` : "Synced to MIND";
+    }
+    case "mind.sync_failed": {
+      const what = MIND_SYNC_LABEL[str(data, "event") ?? ""];
+      return withReason(what ? `MIND sync failed: ${what}` : "MIND sync failed", data);
+    }
+    case "mind.connected":
+      return `MIND connected${by}`;
+    case "mind.disconnected":
+      return `MIND disconnected${by}`;
     case "countersign.overdue":
       return withReason("Countersignature overdue", data);
     case "countersign.unassigned":

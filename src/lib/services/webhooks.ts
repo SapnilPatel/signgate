@@ -11,6 +11,7 @@ import { newId, newSecret } from "@/lib/ids";
 import { assertActiveActor } from "./accounts";
 import { ServiceError, type Actor } from "./context";
 import { cleanText, recordEvent, toSafeJson } from "./events";
+import { enqueueMindEvent } from "./mind-outbox";
 
 // ---------------------------------------------------------------------------
 // Public constants and types
@@ -397,6 +398,8 @@ function cleanEventName(event: unknown): string {
  * Nothing is sent here; deliverPendingWebhooks does that after commit.
  */
 export async function enqueueWebhookEvent(db: DbOrTx, orgId: string, event: string, payload: Record<string, unknown>): Promise<void> {
+  // The same events feed the company's MIND account, when one is connected.
+  await enqueueMindEvent(db, orgId, event, payload);
   const targets = await db
     .select({ id: webhooks.id })
     .from(webhooks)

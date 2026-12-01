@@ -540,7 +540,7 @@ describe("chasing the countersigner", () => {
     expect((await envelopeRow(envelopeId)).nextReminderAt).toBeInstanceOf(Date);
 
     // Not yet due.
-    expect((await runScheduledJobs(inDays(1))).countersign).toEqual({ reminded: 0, failed: 0, escalated: 0 });
+    expect((await runScheduledJobs(inDays(1))).countersign).toEqual({ reminded: 0, failed: 0, escalated: 0, held: 0 });
 
     // Due: reminded once even with two runners.
     const runs = await Promise.all([runScheduledJobs(inDays(2)), runScheduledJobs(inDays(2))]);
@@ -556,7 +556,7 @@ describe("chasing the countersigner", () => {
 
     // Reminders used up: the file is flagged for the team, once.
     const escalated = await runScheduledJobs(inDays(6));
-    expect(escalated.countersign).toEqual({ reminded: 0, failed: 0, escalated: 1 });
+    expect(escalated.countersign).toEqual({ reminded: 0, failed: 0, escalated: 1, held: 0 });
     expect(escalated.expired).toBe(0);
     expect((await fileRow(file.id)).agreementStatus).toBe("needs_attention");
     expect(count(await eventTypes(envelopeId), "countersign.overdue")).toBe(1);
@@ -573,7 +573,7 @@ describe("chasing the countersigner", () => {
     expect(mailTo(admin.email, "countersign_overdue")).toHaveLength(0);
     expect(mailTo(file.clientEmail, "countersign_overdue")).toHaveLength(0);
     const later = await runScheduledJobs(inDays(45));
-    expect(later.countersign).toEqual({ reminded: 0, failed: 0, escalated: 0 });
+    expect(later.countersign).toEqual({ reminded: 0, failed: 0, escalated: 0, held: 0 });
     expect(later.expired).toBe(0);
     expect(mailTo(admin.email, "countersign_request")).toHaveLength(3);
     expect((await envelopeRow(envelopeId)).status).toBe("client_signed");
@@ -581,7 +581,7 @@ describe("chasing the countersigner", () => {
     // It can still be finished, which clears the flag.
     expect((await countersign(world.actor, envelopeId, { signature: SIGNATURE })).completed).toBe(true);
     expect((await fileRow(file.id)).agreementStatus).toBe("signed");
-    expect((await runScheduledJobs(inDays(60))).countersign).toEqual({ reminded: 0, failed: 0, escalated: 0 });
+    expect((await runScheduledJobs(inDays(60))).countersign).toEqual({ reminded: 0, failed: 0, escalated: 0, held: 0 });
   });
 
   it("still chases when client reminders are switched off, and stops as soon as it is countersigned", async () => {
@@ -594,7 +594,7 @@ describe("chasing the countersigner", () => {
     expect(mailTo(world.owner.email, "countersign_request")).toHaveLength(1);
     await countersign(world.actor, envelopeId, { signature: SIGNATURE });
     clearTestOutbox();
-    expect((await runScheduledJobs(inDays(30))).countersign).toEqual({ reminded: 0, failed: 0, escalated: 0 });
+    expect((await runScheduledJobs(inDays(30))).countersign).toEqual({ reminded: 0, failed: 0, escalated: 0, held: 0 });
     expect(getTestOutbox().filter((m) => m.kind === "countersign_request")).toHaveLength(0);
   });
 
@@ -608,7 +608,7 @@ describe("chasing the countersigner", () => {
     await db.update(users).set({ disabledAt: new Date() }).where(eq(users.id, admin.id));
     clearTestOutbox();
     const summary = await runScheduledJobs(inDays(2));
-    expect(summary.countersign).toEqual({ reminded: 0, failed: 0, escalated: 1 });
+    expect(summary.countersign).toEqual({ reminded: 0, failed: 0, escalated: 1, held: 0 });
     expect(mailTo(admin.email)).toHaveLength(0);
     expect((await fileRow(file.id)).agreementStatus).toBe("needs_attention");
     expect(await eventTypes(envelopeId)).toContain("countersign.overdue");
@@ -620,7 +620,7 @@ describe("chasing the countersigner", () => {
     await sign(secret);
     setTestEmailFailure("Mailbox full", world.owner.email);
     const summary = await runScheduledJobs(inDays(2));
-    expect(summary.countersign).toEqual({ reminded: 0, failed: 1, escalated: 0 });
+    expect(summary.countersign).toEqual({ reminded: 0, failed: 1, escalated: 0, held: 0 });
     expect(summary.errors).toEqual([]);
     expect(await eventTypes(envelopeId)).toContain("envelope.delivery_failed");
   });
